@@ -1,0 +1,6 @@
+# Files Docker should NOT send into the build.
+# .venv contains Windows binaries that won't work in a Linux container, and it's large.
+.venv
+__pycache__
+*.pyc
+docs

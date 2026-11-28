@@ -1,0 +1,4 @@
+# Always use LF line endings in this repo, even on Windows.
+# These files run inside Linux containers (nginx.conf is mounted directly,
+# and shell scripts break with Windows CRLF endings).
+* text=auto eol=lf

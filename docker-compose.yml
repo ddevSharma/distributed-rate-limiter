@@ -1,0 +1,61 @@
+# Describes every part of the system. Start it all with: docker compose up --build
+services:
+  redis:
+    # Pinned version, small Alpine-based image.
+    image: redis:7.4-alpine
+    ports:
+      - "6379:6379"        # exposed to your PC only so you can poke at it with redis-cli
+    healthcheck:
+      # Compose runs this inside the container; "PONG" means Redis is ready.
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 1s
+      retries: 10
+
+  api:
+    build: .               # build the image from the Dockerfile in this folder
+    deploy:
+      replicas: 3          # run 3 identical containers of this service
+    # No "ports:" any more. 3 containers can't all bind port 8000 on your PC;
+    # only nginx is reachable from outside, which is also how production works.
+    environment:
+      # "redis" here is the SERVICE NAME above. Compose puts all services on one
+      # private network with built-in DNS, so the name resolves to Redis's IP.
+      REDIS_URL: redis://redis:6379/0
+      # Trust the X-Forwarded-For header from any sender, so request.client.host
+      # shows the real client. Safe ONLY because the API isn't reachable except
+      # through nginx; otherwise a client could fake its IP with this header.
+      FORWARDED_ALLOW_IPS: "*"
+    healthcheck:
+      # The slim image has no curl, so use Python to call /health.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+    depends_on:
+      redis:
+        # Don't start the API until Redis passes its healthcheck,
+        # not just until the Redis container has been created.
+        condition: service_healthy
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "8000:80"          # your PC's port 8000 → nginx's port 80
+    volumes:
+      # Mount our config file over nginx's default one (read-only).
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      api:
+        # nginx looks up the API IPs at startup, so all replicas must be up first.
+        condition: service_healthy
+
+  k6:
+    image: grafana/k6:1.0.0
+    # "profiles" keeps k6 out of a normal `docker compose up`. It only runs when
+    # you ask for it:  docker compose run --rm k6 run /scripts/smoke.js
+    profiles: ["loadtest"]
+    volumes:
+      - ./loadtest:/scripts:ro     # our test scripts, read-only
+    depends_on:
+      - nginx
