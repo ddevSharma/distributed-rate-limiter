@@ -1,0 +1,4 @@
+# Tools needed only for development and testing, NOT inside the Docker image.
+# Install with:  pip install -r requirements-dev.txt
+-r requirements.txt
+pytest==9.2.0

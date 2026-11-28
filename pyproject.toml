@@ -1,0 +1,4 @@
+[tool.pytest.ini_options]
+# Let tests "import ratelimiter" from the project root without installing it.
+pythonpath = ["."]
+testpaths = ["tests"]
